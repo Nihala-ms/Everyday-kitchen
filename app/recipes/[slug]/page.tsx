@@ -7,6 +7,7 @@ import connectDB from "@/lib/mongodb";
 import Recipe from "@/models/Recipe";
 import RecipeReviews from "@/components/RecipeReviews";
 import RecipeDetailClient from "./recipe-detail-client";
+import RelatedRecipes from "@/components/RelatedRecipes";
 
 export const instant = false;
 
@@ -181,6 +182,23 @@ export default async function RecipeDetailsPage({
     notFound();
   }
 
+  // Fetch related published recipes.
+  await connectDB();
+
+  const relatedRecipes = await Recipe.find({
+    status: "published",
+    slug: { $ne: recipe.slug },
+    $or: [
+      { category: recipe.category },
+      { cuisine: recipe.cuisine },
+    ],
+  })
+    .select(
+      "title slug image imageAlt category totalTime"
+    )
+    .limit(4)
+    .lean();
+
   const canonicalUrl = `${BASE_URL}/recipes/${recipe.slug}`;
 
   // Recipe keywords.
@@ -268,8 +286,17 @@ export default async function RecipeDetailsPage({
         <RecipeDetailClient recipe={recipe} />
 
         {/* Ratings and Reviews */}
-        <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
           <RecipeReviews slug={recipe.slug} />
+        </div>
+
+        {/* Related Recipes */}
+        <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+          <RelatedRecipes
+            recipes={JSON.parse(
+              JSON.stringify(relatedRecipes)
+            )}
+          />
         </div>
 
       </main>
