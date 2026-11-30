@@ -382,15 +382,7 @@ export default function RecipeDetailClient({
               </section>
             )}
 
-            {/* Explore More Recipes */}
-            <div className="mt-10 text-center">
-              <Link
-                href="/recipes"
-                className="font-semibold text-orange-700 hover:text-orange-800"
-              >
-                ← Explore More Recipes
-              </Link>
-            </div>
+            
           </>
         )}
       </div>

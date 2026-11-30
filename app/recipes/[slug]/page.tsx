@@ -280,22 +280,38 @@ return (
       }}
     />
 
-    <main className="min-h-screen overflow-x-hidden bg-[#fffdf8] text-[#26352c]">
-      {/* Recipe Details */}
-      <RecipeDetailClient recipe={recipe} />
+    
 
-      {/* Reviews FIRST */}
-      <div className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
-        <RecipeReviews slug={recipe.slug} />
-      </div>
+<main className="min-h-screen overflow-x-hidden bg-[#fffdf8] text-[#26352c]">
 
-      {/* Related Recipes AFTER Reviews */}
-      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
-        <RelatedRecipes
-          recipes={JSON.parse(JSON.stringify(relatedRecipes))}
-        />
-      </div>
-    </main>
+  {/* Recipe Details and Kitchen Tips */}
+  <RecipeDetailClient recipe={recipe} />
+
+  {/* Related Recipes */}
+  <div className="mx-auto w-full max-w-6xl px-4 pt-0 sm:px-6 lg:px-8">
+    <RelatedRecipes
+      recipes={JSON.parse(JSON.stringify(relatedRecipes))}
+    />
+  </div>
+
+  {/* Explore More Recipes */}
+  <div className="mx-auto w-full max-w-6xl px-4 py-8 text-center sm:px-6 lg:px-8">
+    <a
+      href="/recipes"
+      className="inline-block font-semibold text-[#315c43] transition-colors hover:text-[#b47a3e]"
+    >
+      ← Explore More Recipes
+    </a>
+  </div>
+
+  {/* Ratings and Reviews */}
+  <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+    <RecipeReviews slug={recipe.slug} />
+  </div>
+
+</main>
+
+
   </>
 );
 }
