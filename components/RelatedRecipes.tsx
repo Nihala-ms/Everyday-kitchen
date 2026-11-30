@@ -21,7 +21,7 @@ export default function RelatedRecipes({
   if (!recipes || recipes.length === 0) return null;
 
   return (
-    <section className="mt-14 border-t border-gray-200 pt-2">
+    <section className="mt-0 border-t border-gray-200 pt-4">
       <div className="mb-6">
         <p className="text-sm font-semibold uppercase tracking-wider text-[#b47a3e]">
           Keep Exploring
