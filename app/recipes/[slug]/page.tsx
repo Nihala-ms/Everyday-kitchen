@@ -270,36 +270,32 @@ export default async function RecipeDetailsPage({
     "\\u003c"
   );
 
-  return (
-    <>
-      {/* Recipe JSON-LD structured data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLd,
-        }}
-      />
+  
+return (
+  <>
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{
+        __html: jsonLd,
+      }}
+    />
 
-      <main className="min-h-screen overflow-x-hidden bg-[#fffdf8] text-[#26352c]">
+    <main className="min-h-screen overflow-x-hidden bg-[#fffdf8] text-[#26352c]">
+      {/* Recipe Details */}
+      <RecipeDetailClient recipe={recipe} />
 
-        {/* Recipe content */}
-        <RecipeDetailClient recipe={recipe} />
+      {/* Reviews FIRST */}
+      <div className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
+        <RecipeReviews slug={recipe.slug} />
+      </div>
 
-        {/* Ratings and Reviews */}
-        <div className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 lg:px-8">
-          <RecipeReviews slug={recipe.slug} />
-        </div>
-
-        {/* Related Recipes */}
-        <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
-          <RelatedRecipes
-            recipes={JSON.parse(
-              JSON.stringify(relatedRecipes)
-            )}
-          />
-        </div>
-
-      </main>
-    </>
-  );
+      {/* Related Recipes AFTER Reviews */}
+      <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+        <RelatedRecipes
+          recipes={JSON.parse(JSON.stringify(relatedRecipes))}
+        />
+      </div>
+    </main>
+  </>
+);
 }
