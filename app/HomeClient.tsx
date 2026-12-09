@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import WishlistButton from "@/components/WishlistButton";
 
 const categories = [
@@ -11,6 +12,7 @@ const categories = [
   { name: "Dinner", icon: "🥘" },
   { name: "Snacks", icon: "🍘" },
   { name: "Desserts", icon: "🍮" },
+  { name: "Drinks", icon: "🥤" },
 ];
 
 export interface Recipe {
@@ -68,23 +70,19 @@ export default function HomeClient({
 }) {
   const recipes = initialRecipes;
   const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState("All");
 
   const filteredRecipes = useMemo(() => {
     const searchTerm = search.toLowerCase().trim();
 
     return recipes.filter((recipe) => {
-      const matchesCategory =
-        activeCategory === "All" || recipe.category === activeCategory;
-
       const matchesSearch =
         recipe.title.toLowerCase().includes(searchTerm) ||
         recipe.category.toLowerCase().includes(searchTerm) ||
         (recipe.description || "").toLowerCase().includes(searchTerm);
 
-      return matchesCategory && matchesSearch;
+      return matchesSearch;
     });
-  }, [search, activeCategory, recipes]);
+  }, [search, recipes]);
 
   // Show only 8 matching recipes on the homepage.
   const displayedRecipes = useMemo(() => {
@@ -261,39 +259,33 @@ export default function HomeClient({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            {categories.map((category) => (
-              <button
-                type="button"
-                key={category.name}
-                onClick={() => {
-                  setActiveCategory(category.name);
-                  document.getElementById("recipes")?.scrollIntoView({
-                    behavior: "smooth",
-                  });
-                }}
-                className={`rounded-3xl border p-6 text-center transition hover:-translate-y-1 hover:shadow-lg ${
-                  activeCategory === category.name
-                    ? "border-[#315c43] bg-[#315c43] text-white"
-                    : "border-[#ece9df] bg-white text-[#315c43]"
-                }`}
-              >
-                <span className="text-4xl">{category.icon}</span>
-
-                <h3 className="mt-4 font-bold">{category.name}</h3>
-
-                <p
-                  className={`mt-1 text-sm ${
-                    activeCategory === category.name
-                      ? "text-white/75"
-                      : "text-[#888d82]"
-                  }`}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+            {categories
+              .filter(
+                (category) =>
+                  category.name === "All" || getCount(category.name) > 0
+              )
+              .map((category) => (
+                <Link
+                  key={category.name}
+                  href={
+                    category.name === "All"
+                      ? "/recipes"
+                      : `/category/${category.name.toLowerCase()}`
+                  }
+                  className="rounded-3xl border border-[#ece9df] bg-white p-6 text-center text-[#315c43] transition hover:-translate-y-1 hover:border-[#315c43] hover:shadow-lg"
                 >
-                  {getCount(category.name)} recipes
-                </p>
-              </button>
-            ))}
+                  <span className="text-4xl">{category.icon}</span>
+
+                  <h3 className="mt-4 font-bold">{category.name}</h3>
+
+                  <p className="mt-1 text-sm text-[#888d82]">
+                    {getCount(category.name)} recipes
+                  </p>
+                </Link>
+              ))}
           </div>
+
         </div>
       </section>
 
@@ -306,9 +298,7 @@ export default function HomeClient({
             </p>
 
             <h2 className="mt-3 text-3xl font-bold text-[#26352c] md:text-4xl">
-              {activeCategory === "All"
-                ? "Popular Recipes"
-                : `${activeCategory} Recipes`}
+              Popular Recipes
             </h2>
 
             <p className="mt-3 text-[#777d73]">
@@ -471,7 +461,6 @@ export default function HomeClient({
               type="button"
               onClick={() => {
                 setSearch("");
-                setActiveCategory("All");
               }}
               className="mt-5 rounded-full bg-[#315c43] px-6 py-3 font-semibold text-white"
             >

@@ -35,10 +35,37 @@ type RecipeData = {
   tips: string[];
 };
 
+const FRACTIONS: { value: number; symbol: string }[] = [
+  { value: 1 / 8, symbol: "⅛" },
+  { value: 1 / 4, symbol: "¼" },
+  { value: 1 / 3, symbol: "⅓" },
+  { value: 3 / 8, symbol: "⅜" },
+  { value: 1 / 2, symbol: "½" },
+  { value: 5 / 8, symbol: "⅝" },
+  { value: 2 / 3, symbol: "⅔" },
+  { value: 3 / 4, symbol: "¾" },
+  { value: 7 / 8, symbol: "⅞" },
+];
+
+// 0.5 -> "½", 1.5 -> "1 ½", 0.25 -> "¼". Falls back to decimals.
 function formatAmount(amount: number) {
-  return Number.isInteger(amount)
-    ? String(amount)
-    : Number(amount.toFixed(2)).toString();
+  if (Number.isInteger(amount)) return String(amount);
+
+  const whole = Math.floor(amount);
+  const fraction = amount - whole;
+
+  if (fraction < 0.04) return String(whole);
+  if (fraction > 0.96) return String(whole + 1);
+
+  const match = FRACTIONS.find(
+    (item) => Math.abs(item.value - fraction) < 0.04
+  );
+
+  if (match) {
+    return whole > 0 ? `${whole} ${match.symbol}` : match.symbol;
+  }
+
+  return Number(amount.toFixed(2)).toString();
 }
 
 export default function RecipeDetailClient({

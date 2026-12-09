@@ -95,6 +95,8 @@ async function getRecipe(slug: string): Promise<RecipeData | null> {
   };
 }
 
+// Related recipes: same cuisine AND category first, then same cuisine,
+// then same category. So a Kerala recipe shows other Kerala recipes first.
 async function getRelatedRecipes(
   slug: string,
   category: string,
@@ -106,16 +108,38 @@ async function getRelatedRecipes(
 
   await connectDB();
 
-  const related = await Recipe.find({
-    status: "published",
-    slug: { $ne: slug },
-    $or: [{ category }, { cuisine }],
-  })
-    .select("title slug image imageAlt category totalTime")
-    .limit(4)
-    .lean();
+  const LIMIT = 4;
+  const fields = "title slug image imageAlt category totalTime";
 
-  return JSON.parse(JSON.stringify(related));
+  const steps = [
+    { cuisine, category },
+    { cuisine },
+    { category },
+  ];
+
+  const results: { slug: string }[] = [];
+  const usedSlugs = new Set<string>([slug]);
+
+  for (const filter of steps) {
+    if (results.length >= LIMIT) break;
+
+    const found = await Recipe.find({
+      status: "published",
+      slug: { $nin: Array.from(usedSlugs) },
+      ...filter,
+    })
+      .select(fields)
+      .sort({ createdAt: -1 })
+      .limit(LIMIT - results.length)
+      .lean();
+
+    for (const item of found) {
+      results.push(item as unknown as { slug: string });
+      usedSlugs.add(item.slug as string);
+    }
+  }
+
+  return JSON.parse(JSON.stringify(results));
 }
 
 // Dynamic SEO metadata for every recipe.

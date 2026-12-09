@@ -18,11 +18,20 @@ export const metadata: Metadata = {
       "Explore delicious homemade Kerala and Indian recipes for everyday cooking.",
     url: "/",
     type: "website",
+    images: [
+      {
+        url: "https://images.unsplash.com/photo-1547592180-85f173990554?w=1200",
+        alt: "Fresh homemade Kerala and Indian food served on a table",
+      },
+    ],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "Everyday Kitchen | Easy Kerala & Indian Recipes",
     description: "Discover easy homemade Kerala and Indian recipes.",
+    images: [
+      "https://images.unsplash.com/photo-1547592180-85f173990554?w=1200",
+    ],
   },
 };
 
