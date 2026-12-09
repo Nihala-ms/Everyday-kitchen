@@ -1,7 +1,7 @@
-
 import type { Metadata } from "next";
-import { connection } from "next/server";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { cacheLife, cacheTag } from "next/cache";
 
 import connectDB from "@/lib/mongodb";
 import Recipe from "@/models/Recipe";
@@ -41,6 +41,8 @@ interface RecipeData {
   instructions: RecipeInstruction[];
   tips: string[];
   servingSuggestions?: string[];
+  createdAt?: string;
+  updatedAt?: string;
   seo?: {
     title?: string;
     description?: string;
@@ -48,11 +50,22 @@ interface RecipeData {
   };
 }
 
-// Fetch published recipe.
-async function getRecipe(
-  slug: string
-): Promise<RecipeData | null> {
-  await connection();
+// Pre-build every published recipe page at build time.
+export async function generateStaticParams() {
+  await connectDB();
+
+  const recipes = await Recipe.find({ status: "published" })
+    .select("slug")
+    .lean();
+
+  return recipes.map((recipe) => ({ slug: recipe.slug as string }));
+}
+
+// Cached on the server for 1 hour (refreshed when the "recipes" tag is revalidated).
+async function getRecipe(slug: string): Promise<RecipeData | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("recipes", `recipe-${slug}`);
 
   await connectDB();
 
@@ -65,20 +78,44 @@ async function getRecipe(
     return null;
   }
 
-  const serializedRecipe = JSON.parse(
-    JSON.stringify(recipe)
-  ) as Omit<RecipeData, "cuisine" | "tips"> & {
+  const serialized = JSON.parse(JSON.stringify(recipe)) as Omit<
+    RecipeData,
+    "cuisine" | "tips"
+  > & {
     cuisine?: string;
     tips?: string[];
   };
 
   return {
-    ...serializedRecipe,
-    cuisine: serializedRecipe.cuisine || "Indian",
-    tips: serializedRecipe.tips || [],
-    ingredients: serializedRecipe.ingredients || [],
-    instructions: serializedRecipe.instructions || [],
+    ...serialized,
+    cuisine: serialized.cuisine || "Indian",
+    tips: serialized.tips || [],
+    ingredients: serialized.ingredients || [],
+    instructions: serialized.instructions || [],
   };
+}
+
+async function getRelatedRecipes(
+  slug: string,
+  category: string,
+  cuisine: string
+) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("recipes");
+
+  await connectDB();
+
+  const related = await Recipe.find({
+    status: "published",
+    slug: { $ne: slug },
+    $or: [{ category }, { cuisine }],
+  })
+    .select("title slug image imageAlt category totalTime")
+    .limit(4)
+    .lean();
+
+  return JSON.parse(JSON.stringify(related));
 }
 
 // Dynamic SEO metadata for every recipe.
@@ -94,8 +131,7 @@ export async function generateMetadata({
   if (!recipe) {
     return {
       title: "Recipe Not Found | Everyday Kitchen",
-      description:
-        "The recipe you are looking for could not be found.",
+      description: "The recipe you are looking for could not be found.",
       robots: {
         index: false,
         follow: false,
@@ -105,12 +141,9 @@ export async function generateMetadata({
 
   const canonicalUrl = `${BASE_URL}/recipes/${recipe.slug}`;
 
-  const title =
-    recipe.seo?.title ||
-    `${recipe.title} | Everyday Kitchen`;
+  const title = recipe.seo?.title || `${recipe.title} | Everyday Kitchen`;
 
-  const description =
-    recipe.seo?.description || recipe.description;
+  const description = recipe.seo?.description || recipe.description;
 
   const keywords = recipe.seo?.keywords?.length
     ? recipe.seo.keywords
@@ -168,8 +201,25 @@ export async function generateMetadata({
   };
 }
 
-// Recipe details page.
-export default async function RecipeDetailsPage({
+// Converts minutes to an ISO 8601 duration. Returns undefined when missing.
+function toDuration(minutes?: number) {
+  return minutes && minutes > 0 ? `PT${minutes}M` : undefined;
+}
+
+function RecipeSkeleton() {
+  return (
+    <main className="min-h-screen bg-[#fffdf8]">
+      <div className="mx-auto max-w-6xl animate-pulse px-4 py-10 sm:px-6 lg:px-8">
+        <div className="h-8 w-2/3 rounded bg-[#f1ede2]" />
+        <div className="mt-6 h-72 rounded-3xl bg-[#f1ede2]" />
+        <div className="mt-6 h-4 w-full rounded bg-[#f1ede2]" />
+        <div className="mt-3 h-4 w-5/6 rounded bg-[#f1ede2]" />
+      </div>
+    </main>
+  );
+}
+
+async function RecipeContent({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -182,26 +232,14 @@ export default async function RecipeDetailsPage({
     notFound();
   }
 
-  // Fetch related published recipes.
-  await connectDB();
-
-  const relatedRecipes = await Recipe.find({
-    status: "published",
-    slug: { $ne: recipe.slug },
-    $or: [
-      { category: recipe.category },
-      { cuisine: recipe.cuisine },
-    ],
-  })
-    .select(
-      "title slug image imageAlt category totalTime"
-    )
-    .limit(4)
-    .lean();
+  const relatedRecipes = await getRelatedRecipes(
+    recipe.slug,
+    recipe.category,
+    recipe.cuisine
+  );
 
   const canonicalUrl = `${BASE_URL}/recipes/${recipe.slug}`;
 
-  // Recipe keywords.
   const recipeKeywords = recipe.seo?.keywords?.length
     ? recipe.seo.keywords
     : [
@@ -211,18 +249,24 @@ export default async function RecipeDetailsPage({
         `${recipe.cuisine} cuisine`,
       ];
 
-  // Recipe structured data.
+  // Recipe structured data (JSON-LD).
+  // Note: aggregateRating is intentionally NOT added unless it comes from real reviews.
   const recipeSchema = {
     "@context": "https://schema.org",
     "@type": "Recipe",
 
     "@id": `${canonicalUrl}#recipe`,
     url: canonicalUrl,
+    mainEntityOfPage: canonicalUrl,
+    inLanguage: "en-IN",
 
     name: recipe.title,
     description: recipe.description,
 
     image: recipe.image ? [recipe.image] : [],
+
+    datePublished: recipe.createdAt,
+    dateModified: recipe.updatedAt || recipe.createdAt,
 
     keywords: recipeKeywords.join(", "),
 
@@ -235,83 +279,114 @@ export default async function RecipeDetailsPage({
     recipeCategory: recipe.category,
     recipeCuisine: recipe.cuisine,
 
-    prepTime: `PT${recipe.prepTime}M`,
-    cookTime: `PT${recipe.cookTime}M`,
-    totalTime: `PT${recipe.totalTime}M`,
+    prepTime: toDuration(recipe.prepTime),
+    cookTime: toDuration(recipe.cookTime),
+    totalTime: toDuration(recipe.totalTime),
 
-    recipeYield: `${recipe.servings} servings`,
+    recipeYield: recipe.servings ? `${recipe.servings} servings` : undefined,
 
-    recipeIngredient: recipe.ingredients.map(
-      (ingredient) => {
-        const amount =
-          ingredient.amount !== null &&
-          ingredient.amount !== undefined
-            ? `${ingredient.amount} `
-            : "";
+    recipeIngredient: recipe.ingredients.map((ingredient) => {
+      const amount =
+        ingredient.amount !== null && ingredient.amount !== undefined
+          ? `${ingredient.amount} `
+          : "";
 
-        return `${amount}${ingredient.unit || ""} ${ingredient.name}`.trim();
-      }
-    ),
+      return `${amount}${ingredient.unit || ""} ${ingredient.name}`
+        .replace(/\s+/g, " ")
+        .trim();
+    }),
 
-    recipeInstructions: recipe.instructions.map(
-      (instruction, index) => ({
-        "@type": "HowToStep",
-        position: index + 1,
-        name: instruction.title,
-        text: instruction.description,
-        url: `${canonicalUrl}#step-${index + 1}`,
-      })
-    ),
+    recipeInstructions: recipe.instructions.map((instruction, index) => ({
+      "@type": "HowToStep",
+      position: index + 1,
+      name: instruction.title,
+      text: instruction.description,
+      url: `${canonicalUrl}#step-${index + 1}`,
+    })),
   };
 
-  // Safely serialize JSON-LD.
-  const jsonLd = JSON.stringify(recipeSchema).replace(
+  // Breadcrumb structured data (matches the breadcrumb shown on the page)
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: BASE_URL },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Recipes",
+        item: `${BASE_URL}/recipes`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: recipe.title,
+        item: canonicalUrl,
+      },
+    ],
+  };
+
+  const breadcrumbJsonLd = JSON.stringify(breadcrumbSchema).replace(
     /</g,
     "\\u003c"
   );
 
-  
-return (
-  <>
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{
-        __html: jsonLd,
-      }}
-    />
+  // Safely serialise JSON-LD (undefined values are dropped by JSON.stringify).
+  const jsonLd = JSON.stringify(recipeSchema).replace(/</g, "\\u003c");
 
-    
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLd,
+        }}
+      />
 
-<main className="min-h-screen overflow-x-hidden bg-[#fffdf8] text-[#26352c]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: breadcrumbJsonLd,
+        }}
+      />
 
-  {/* Recipe Details and Kitchen Tips */}
-  <RecipeDetailClient recipe={recipe} />
+      <main className="min-h-screen overflow-x-hidden bg-[#fffdf8] text-[#26352c]">
+        {/* Recipe Details and Kitchen Tips */}
+        <RecipeDetailClient recipe={recipe} />
 
-  {/* Related Recipes */}
-  <div className="mx-auto w-full max-w-6xl px-4 pt-0 sm:px-6 lg:px-8">
-    <RelatedRecipes
-      recipes={JSON.parse(JSON.stringify(relatedRecipes))}
-    />
-  </div>
+        {/* Related Recipes */}
+        <div className="mx-auto w-full max-w-6xl px-4 pt-0 sm:px-6 lg:px-8">
+          <RelatedRecipes recipes={relatedRecipes} />
+        </div>
 
-  {/* Explore More Recipes */}
-  <div className="mx-auto w-full max-w-6xl px-4 py-8 text-center sm:px-6 lg:px-8">
-    <a
-      href="/recipes"
-      className="inline-block font-semibold text-[#315c43] transition-colors hover:text-[#b47a3e]"
-    >
-      ← Explore More Recipes
-    </a>
-  </div>
+        {/* Explore More Recipes */}
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 text-center sm:px-6 lg:px-8">
+          <a
+            href="/recipes"
+            className="inline-block font-semibold text-[#315c43] transition-colors hover:text-[#b47a3e]"
+          >
+            ← Explore More Recipes
+          </a>
+        </div>
 
-  {/* Ratings and Reviews */}
-  <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
-    <RecipeReviews slug={recipe.slug} />
-  </div>
+        {/* Ratings and Reviews */}
+        <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
+          <RecipeReviews slug={recipe.slug} />
+        </div>
+      </main>
+    </>
+  );
+}
 
-</main>
-
-
-  </>
-);
+// Recipe details page.
+export default function RecipeDetailsPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  return (
+    <Suspense fallback={<RecipeSkeleton />}>
+      <RecipeContent params={params} />
+    </Suspense>
+  );
 }

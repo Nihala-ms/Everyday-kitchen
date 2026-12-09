@@ -1,5 +1,5 @@
-
 import type { Metadata } from "next";
+import { cacheLife, cacheTag } from "next/cache";
 import connectDB from "@/lib/mongodb";
 import Recipe from "@/models/Recipe";
 import RecipesClient from "./RecipesClient";
@@ -22,7 +22,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RecipesPage() {
+// The database query is cached on the server.
+// This fixes the "new Date()" prerender error with cacheComponents: true.
+// It refreshes after about an hour, or when the "recipes" tag is revalidated.
+async function getRecipes() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("recipes");
+
   await connectDB();
 
   const databaseRecipes = await Recipe.find({
@@ -34,12 +41,12 @@ export default async function RecipesPage() {
     .sort({ createdAt: -1 })
     .lean();
 
-  const recipes = databaseRecipes
+  return databaseRecipes
     .filter((recipe) => Boolean(recipe.slug))
     .map((recipe) => ({
       _id: String(recipe._id),
       title: recipe.title || "Untitled Recipe",
-      slug: recipe.slug,
+      slug: recipe.slug as string,
       description: recipe.description || "",
       image: recipe.image || "",
       imageAlt: recipe.imageAlt || recipe.title || "Homemade recipe",
@@ -55,6 +62,10 @@ export default async function RecipesPage() {
         ? new Date(recipe.createdAt).toISOString()
         : undefined,
     }));
+}
+
+export default async function RecipesPage() {
+  const recipes = await getRecipes();
 
   return <RecipesClient initialRecipes={recipes} />;
 }

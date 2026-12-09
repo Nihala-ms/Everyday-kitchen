@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import WishlistButton from "@/components/WishlistButton";
 
 interface Recipe {
   _id: string;
@@ -123,7 +124,7 @@ export default function RecipesClient({
             Everyday<span className="text-[#e8a65b]">.</span>Kitchen
           </Link>
 
-          <nav className="flex items-center gap-5 text-sm font-semibold text-[#315c43] sm:gap-8">
+          <nav className="flex items-center gap-4 text-sm font-semibold text-[#315c43] sm:gap-8">
             <Link href="/" className="transition hover:text-[#b47a3e]">
               Home
             </Link>
@@ -134,6 +135,13 @@ export default function RecipesClient({
               className="border-b-2 border-[#b47a3e] pb-1 text-[#a76d34]"
             >
               Recipes
+            </Link>
+
+            <Link
+              href="/wishlist"
+              className="transition hover:text-[#b47a3e]"
+            >
+              ♡ Wishlist
             </Link>
           </nav>
         </div>
@@ -342,27 +350,39 @@ export default function RecipesClient({
                 key={recipe._id}
                 className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e9e6dc] bg-white shadow-[0_5px_20px_rgba(38,53,44,0.04)] transition duration-300 hover:-translate-y-1 hover:border-[#cbd7c9] hover:shadow-[0_14px_35px_rgba(38,53,44,0.10)]"
               >
-                <Link
-                  href={`/recipes/${recipe.slug}`}
-                  className="relative block h-60 shrink-0 overflow-hidden bg-[#f0eee4]"
-                >
-                  {recipe.image ? (
-                    <img
-                      src={recipe.image}
-                      alt={recipe.imageAlt || recipe.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center text-5xl">
-                      🍲
-                    </div>
-                  )}
+                {/* Image area. The wishlist button sits OUTSIDE the link,
+                    so clicking the heart does not open the recipe. */}
+                <div className="relative h-60 shrink-0 overflow-hidden bg-[#f0eee4]">
+                  <Link
+                    href={`/recipes/${recipe.slug}`}
+                    aria-label={`View ${recipe.title} recipe`}
+                    className="block h-full w-full"
+                  >
+                    {recipe.image ? (
+                      <img
+                        src={recipe.image}
+                        alt={recipe.imageAlt || recipe.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-5xl">
+                        🍲
+                      </div>
+                    )}
 
-                  <span className="absolute left-4 top-4 rounded-full border border-white/50 bg-[#fffdf8]/95 px-4 py-2 text-xs font-bold text-[#315c43] shadow-sm">
-                    {recipe.category}
-                  </span>
-                </Link>
+                    <span className="absolute left-4 top-4 rounded-full border border-white/50 bg-[#fffdf8]/95 px-4 py-2 text-xs font-bold text-[#315c43] shadow-sm">
+                      {recipe.category}
+                    </span>
+                  </Link>
+
+                  {/* Wishlist (love) button */}
+                  <WishlistButton
+                    recipeId={recipe._id}
+                    recipeTitle={recipe.title}
+                    className="absolute right-4 top-4 z-10"
+                  />
+                </div>
 
                 <div className="flex flex-1 flex-col p-6">
                   <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium text-[#858d82]">
@@ -428,11 +448,19 @@ export default function RecipesClient({
             >
               Recipes
             </Link>
+
+            <Link
+              href="/wishlist"
+              className="transition hover:text-[#e8a65b]"
+            >
+              Wishlist
+            </Link>
           </div>
         </div>
 
+        {/* new Date() removed: it causes a prerender error with cacheComponents */}
         <div className="mx-auto mt-8 max-w-7xl border-t border-white/15 pt-5 text-center text-xs text-white/50">
-          © {new Date().getFullYear()} Everyday Kitchen. All rights reserved.
+          © 2026 Everyday Kitchen. All rights reserved.
         </div>
       </footer>
     </main>

@@ -1,7 +1,7 @@
-
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import Image from "next/image";
 import WishlistButton from "@/components/WishlistButton";
 
 const categories = [
@@ -13,7 +13,7 @@ const categories = [
   { name: "Desserts", icon: "🍮" },
 ];
 
-interface Recipe {
+export interface Recipe {
   _id: string;
   title: string;
   slug: string;
@@ -25,6 +25,25 @@ interface Recipe {
   cookTime?: number;
   totalTime?: number;
   difficulty?: string;
+}
+
+
+// Hosts configured in next.config.ts (these get optimised by next/image).
+// Any other host is shown as-is, so an unknown image link never crashes the page.
+const OPTIMIZED_HOSTS = [
+  "images.unsplash.com",
+  "res.cloudinary.com",
+  "images.pexels.com",
+];
+
+function canOptimize(src: string) {
+  if (src.startsWith("/")) return true;
+
+  try {
+    return OPTIMIZED_HOSTS.includes(new URL(src).hostname);
+  } catch {
+    return false;
+  }
 }
 
 function formatTime(minutes: number) {
@@ -42,51 +61,21 @@ function formatTime(minutes: number) {
   return `${minutes} mins`;
 }
 
-export default function Home() {
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+export default function HomeClient({
+  initialRecipes,
+}: {
+  initialRecipes: Recipe[];
+}) {
+  const recipes = initialRecipes;
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const fetchRecipes = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch("/api/recipes", {
-        cache: "no-store",
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Unable to load recipes");
-      }
-
-      setRecipes(Array.isArray(data.recipes) ? data.recipes : []);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchRecipes();
-  }, [fetchRecipes]);
 
   const filteredRecipes = useMemo(() => {
     const searchTerm = search.toLowerCase().trim();
 
     return recipes.filter((recipe) => {
       const matchesCategory =
-        activeCategory === "All" ||
-        recipe.category === activeCategory;
+        activeCategory === "All" || recipe.category === activeCategory;
 
       const matchesSearch =
         recipe.title.toLowerCase().includes(searchTerm) ||
@@ -105,18 +94,14 @@ export default function Home() {
   const getCount = (category: string) => {
     if (category === "All") return recipes.length;
 
-    return recipes.filter(
-      (recipe) => recipe.category === category
-    ).length;
+    return recipes.filter((recipe) => recipe.category === category).length;
   };
 
   return (
     <main className="min-h-screen bg-[#fffdf8]">
-
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-[#eee9df] bg-[#fffdf8]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 lg:px-10">
-
           <a
             href="/"
             className="text-2xl font-bold tracking-tight text-[#315c43]"
@@ -141,11 +126,10 @@ export default function Home() {
             <a href="/wishlist" className="hover:text-[#315c43]">
               ♡ Wishlist
             </a>
-            <a href="/meal-planner" className="hover:text-[#315c43]">
-            Meal Planner
-          </a>
 
-            
+            <a href="/meal-planner" className="hover:text-[#315c43]">
+              Meal Planner
+            </a>
           </nav>
 
           <a
@@ -166,39 +150,31 @@ export default function Home() {
                 Home
               </a>
 
-              <a href="#categories">
-                Categories
-              </a>
+              <a href="#categories">Categories</a>
 
-              <a href="/recipes">
-                Recipes
-              </a>
+              <a href="/recipes">Recipes</a>
 
-              <a href="/wishlist">
-                ♡ Wishlist
-              </a>
+              <a href="/wishlist">♡ Wishlist</a>
 
               <a href="/meal-planner" className="hover:text-[#315c43]">
-            Meal Planner
-          </a>
+                Meal Planner
+              </a>
             </nav>
           </details>
-
         </div>
       </header>
 
       {/* Hero */}
       <section className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 lg:grid-cols-2 lg:px-10 lg:py-24">
-
         <div>
           <span className="mb-6 inline-block rounded-full bg-[#f5ead9] px-4 py-2 text-sm font-semibold text-[#9b672c]">
             ✨ Homemade food, made with love
           </span>
 
           <h1 className="max-w-xl text-5xl leading-[1.12] font-bold tracking-tight text-[#26352c] md:text-6xl">
-            Cook something
-            <span className="text-[#315c43]"> delicious </span>
-            every day.
+            Easy Kerala &amp; Indian
+            <span className="text-[#315c43]"> recipes </span>
+            for every day.
           </h1>
 
           <p className="mt-6 max-w-lg text-lg leading-8 text-[#777d73]">
@@ -225,7 +201,7 @@ export default function Home() {
           <div className="mt-10 flex gap-8 text-sm text-[#777d73]">
             <div>
               <p className="text-2xl font-bold text-[#315c43]">
-                {loading ? "..." : recipes.length}
+                {recipes.length}
               </p>
               <span>Published recipes</span>
             </div>
@@ -238,23 +214,22 @@ export default function Home() {
             </div>
 
             <div>
-              <p className="text-2xl font-bold text-[#315c43]">
-                100%
-              </p>
+              <p className="text-2xl font-bold text-[#315c43]">100%</p>
               <span>Homemade love</span>
             </div>
           </div>
         </div>
 
-        <div
-          className="relative min-h-[380px] overflow-hidden rounded-[32px] bg-cover bg-center shadow-xl md:min-h-[480px]"
-          style={{
-            backgroundImage:
-              "url('https://images.unsplash.com/photo-1547592180-85f173990554?w=1200')",
-          }}
-          role="img"
-          aria-label="Fresh homemade food served on a table"
-        >
+        <div className="relative min-h-[380px] overflow-hidden rounded-[32px] shadow-xl md:min-h-[480px]">
+          <Image
+            src="https://images.unsplash.com/photo-1547592180-85f173990554?w=1200"
+            alt="Fresh homemade food served on a table"
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 50vw"
+            className="object-cover"
+          />
+
           <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
 
           <div className="absolute bottom-7 left-7 rounded-2xl bg-white/95 p-5 shadow-lg">
@@ -267,16 +242,11 @@ export default function Home() {
             </p>
           </div>
         </div>
-
       </section>
 
       {/* Categories */}
-      <section
-        id="categories"
-        className="bg-[#f6f4eb] px-5 py-20 lg:px-10"
-      >
+      <section id="categories" className="bg-[#f6f4eb] px-5 py-20 lg:px-10">
         <div className="mx-auto max-w-7xl">
-
           <div className="mb-10 text-center">
             <p className="font-semibold tracking-widest text-[#b47a3e] uppercase">
               Explore by category
@@ -302,40 +272,33 @@ export default function Home() {
                     behavior: "smooth",
                   });
                 }}
-                className={`rounded-3xl border p-6 text-center transition hover:-translate-y-1 hover:shadow-lg ${activeCategory === category.name
+                className={`rounded-3xl border p-6 text-center transition hover:-translate-y-1 hover:shadow-lg ${
+                  activeCategory === category.name
                     ? "border-[#315c43] bg-[#315c43] text-white"
                     : "border-[#ece9df] bg-white text-[#315c43]"
-                  }`}
+                }`}
               >
-                <span className="text-4xl">
-                  {category.icon}
-                </span>
+                <span className="text-4xl">{category.icon}</span>
 
-                <h3 className="mt-4 font-bold">
-                  {category.name}
-                </h3>
+                <h3 className="mt-4 font-bold">{category.name}</h3>
 
                 <p
-                  className={`mt-1 text-sm ${activeCategory === category.name
+                  className={`mt-1 text-sm ${
+                    activeCategory === category.name
                       ? "text-white/75"
                       : "text-[#888d82]"
-                    }`}
+                  }`}
                 >
-                  {loading ? "..." : getCount(category.name)} recipes
+                  {getCount(category.name)} recipes
                 </p>
               </button>
             ))}
           </div>
-
         </div>
       </section>
 
       {/* Recipes */}
-      <section
-        id="recipes"
-        className="mx-auto max-w-7xl px-5 py-20 lg:px-10"
-      >
-
+      <section id="recipes" className="mx-auto max-w-7xl px-5 py-20 lg:px-10">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-semibold tracking-widest text-[#b47a3e] uppercase">
@@ -395,49 +358,18 @@ export default function Home() {
         </div>
 
         <p className="mb-5 text-sm text-[#777d73]">
-          {loading
-            ? "Loading recipes..."
-            : `Showing ${displayedRecipes.length} of ${filteredRecipes.length} matching recipes`}
+          Showing {displayedRecipes.length} of {filteredRecipes.length} matching
+          recipes
         </p>
 
-        {/* Loading */}
-        {loading && (
-          <div className="py-16 text-center text-[#777d73]">
-            Loading delicious recipes...
-          </div>
-        )}
-
-        {/* Error */}
-        {!loading && error && (
-          <div className="rounded-3xl bg-[#f6f4eb] px-5 py-16 text-center">
-            <p className="text-4xl">😕</p>
-
-            <h3 className="mt-4 text-xl font-bold text-[#315c43]">
-              Unable to load recipes
-            </h3>
-
-            <p className="mt-2 text-[#777d73]">
-              {error}
-            </p>
-
-            <button
-              type="button"
-              onClick={fetchRecipes}
-              className="mt-5 rounded-full bg-[#315c43] px-6 py-3 font-semibold text-white"
-            >
-              Try Again
-            </button>
-          </div>
-        )}
-
         {/* Recipe Cards */}
-        {!loading && !error && displayedRecipes.length > 0 && (
+        {displayedRecipes.length > 0 && (
           <>
             <div className="grid items-stretch gap-7 sm:grid-cols-2 lg:grid-cols-4">
-              {displayedRecipes.map((recipe) => {
+              {displayedRecipes.map((recipe, index) => {
                 const recipeTime =
                   recipe.totalTime ||
-                  ((recipe.prepTime || 0) + (recipe.cookTime || 0));
+                  (recipe.prepTime || 0) + (recipe.cookTime || 0);
 
                 return (
                   <article
@@ -445,18 +377,21 @@ export default function Home() {
                     className="group flex h-full flex-col overflow-hidden rounded-3xl border border-[#eee9df] bg-white transition hover:-translate-y-1 hover:shadow-xl"
                   >
                     {/* Recipe Image */}
-                    <div
-                      className="relative h-56 shrink-0 bg-[#f6f4eb] bg-cover bg-center"
-                      style={{
-                        backgroundImage: recipe.image
-                          ? `url('${recipe.image.replace(/'/g, "%27")}')`
-                          : "none",
-                      }}
-                      role="img"
-                      aria-label={recipe.imageAlt || recipe.title}
-                    >
+                    <div className="relative h-56 shrink-0 bg-[#f6f4eb]">
+                      {recipe.image && (
+                        <Image
+                          src={recipe.image}
+                          alt={recipe.imageAlt || recipe.title}
+                          fill
+                          unoptimized={!canOptimize(recipe.image)}
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                          className="object-cover"
+                          loading={index < 4 ? "eager" : "lazy"}
+                        />
+                      )}
+
                       {/* Category Badge */}
-                      <span className="absolute top-4 left-4 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#315c43]">
+                      <span className="absolute top-4 left-4 z-10 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#315c43]">
                         {recipe.category}
                       </span>
 
@@ -516,7 +451,7 @@ export default function Home() {
         )}
 
         {/* Empty State */}
-        {!loading && !error && filteredRecipes.length === 0 && (
+        {filteredRecipes.length === 0 && (
           <div className="rounded-3xl bg-[#f6f4eb] px-5 py-16 text-center">
             <p className="text-4xl">🍽️</p>
 
@@ -544,7 +479,6 @@ export default function Home() {
             </button>
           </div>
         )}
-
       </section>
 
       {/* About */}
@@ -599,7 +533,7 @@ export default function Home() {
             Wishlist
           </a>
 
-          <a href="/meal-planner" className="hover:text-[#315c43]">
+          <a href="/meal-planner" className="hover:text-white">
             Meal Planner
           </a>
         </div>
@@ -608,7 +542,6 @@ export default function Home() {
           © 2026 Everyday Kitchen. All rights reserved.
         </p>
       </footer>
-
     </main>
   );
 }
