@@ -1,17 +1,22 @@
+
 import type { Metadata } from "next";
-import { cacheLife, cacheTag } from "next/cache";
 import HomeClient from "./HomeClient";
 
 import connectDB from "@/lib/mongodb";
 import Recipe from "@/models/Recipe";
 
+// Allow the homepage to wait for uncached MongoDB data.
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Easy Kerala & Indian Recipes | Everyday Kitchen",
   description:
     "Discover easy Kerala and Indian recipes with simple ingredients, step-by-step instructions and delicious homemade food ideas.",
+
   alternates: {
     canonical: "/",
   },
+
   openGraph: {
     title: "Everyday Kitchen | Easy Kerala & Indian Recipes",
     description:
@@ -25,6 +30,7 @@ export const metadata: Metadata = {
       },
     ],
   },
+
   twitter: {
     card: "summary_large_image",
     title: "Everyday Kitchen | Easy Kerala & Indian Recipes",
@@ -35,25 +41,24 @@ export const metadata: Metadata = {
   },
 };
 
-// Cached on the server. Works with cacheComponents: true.
+// Fetch the latest published recipes directly from MongoDB.
 async function getRecipes() {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("recipes");
-
   await connectDB();
 
-  const recipes = await Recipe.find({ status: "published" })
+  const recipes = await Recipe.find({
+    status: "published",
+  })
     .select(
       "title slug category description image imageAlt prepTime cookTime totalTime difficulty"
     )
     .sort({ createdAt: -1 })
     .lean();
 
-  // Plain JSON so it can be passed to the client component
+  // Convert MongoDB documents into plain JSON objects.
   return JSON.parse(JSON.stringify(recipes));
 }
 
+// Homepage
 export default async function HomePage() {
   const initialRecipes = await getRecipes();
 
