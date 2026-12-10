@@ -1,91 +1,56 @@
+
+import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Recipe from "@/models/Recipe";
 import { requireAdmin } from "@/lib/admin-auth";
 
-// Stock photo sites whose images need a paid licence.
-const STOCK_HOSTS = [
-  "istockphoto.com",
-  "shutterstock.com",
-  "gettyimages.com",
-  "gettyimages.in",
-  "alamy.com",
-  "stock.adobe.com",
-  "adobestock.com",
-  "depositphotos.com",
-  "123rf.com",
-  "dreamstime.com",
-];
-
-function getHost(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "invalid-url";
-  }
-}
-
-// Open /api/admin/image-audit while logged in as admin.
 export async function GET() {
-  const denied = await requireAdmin();
+  try {
+    // Check admin authentication
+    const denied = await requireAdmin();
 
-  if (denied) {
-    return denied;
-  }
-
-  await connectDB();
-
-  const recipes = await Recipe.find({})
-    .select("title slug status image")
-    .sort({ createdAt: -1 })
-    .lean();
-
-  const hostCounts: Record<string, number> = {};
-  const stockPhotos: {
-    title: string;
-    slug: string;
-    status: string;
-    host: string;
-    image: string;
-  }[] = [];
-  const missingImage: { title: string; slug: string; status: string }[] = [];
-
-  for (const recipe of recipes) {
-    const image = String(recipe.image || "").trim();
-
-    if (!image) {
-      missingImage.push({
-        title: recipe.title,
-        slug: recipe.slug,
-        status: recipe.status,
-      });
-      continue;
+    if (denied) {
+      return denied;
     }
 
-    const host = getHost(image);
-    hostCounts[host] = (hostCounts[host] || 0) + 1;
+    // Connect to MongoDB
+    await connectDB();
 
-    if (STOCK_HOSTS.some((stock) => host.endsWith(stock))) {
-      stockPhotos.push({
-        title: recipe.title,
-        slug: recipe.slug,
-        status: recipe.status,
-        host,
-        image,
-      });
-    }
+    // Fetch all recipes
+    const recipes = await Recipe.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Calculate dashboard statistics
+    const totalRecipes = recipes.length;
+
+    const publishedRecipes = recipes.filter(
+      (recipe) => recipe.status === "published"
+    ).length;
+
+    const draftRecipes = recipes.filter(
+      (recipe) => recipe.status === "draft"
+    ).length;
+
+    return NextResponse.json({
+      success: true,
+      stats: {
+        totalRecipes,
+        publishedRecipes,
+        draftRecipes,
+      },
+      recipes,
+    });
+
+  } catch (error) {
+    console.error("Admin recipes fetch error:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Failed to fetch recipes",
+      },
+      { status: 500 }
+    );
   }
-
-  return Response.json({
-    success: true,
-    totalRecipes: recipes.length,
-    summary: {
-      stockPhotoCount: stockPhotos.length,
-      missingImageCount: missingImage.length,
-    },
-    // Image hosts in use. Useful for next.config.ts and for spotting other bad sources.
-    hostCounts,
-    // These need to be replaced with your own photos or properly licensed ones.
-    stockPhotos,
-    missingImage,
-  });
 }
